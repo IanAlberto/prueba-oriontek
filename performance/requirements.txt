@@ -1,0 +1,2 @@
+# librerías de las pruebas de carga, con versión fija
+locust==2.48.0

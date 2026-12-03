@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transferencias · Transferencias Inmediatas</title>
+  <link rel="stylesheet" href="/estaticos/estilos.css">
+</head>
+<body>
+  <header class="barra-superior">
+    <strong>Transferencias Inmediatas</strong>
+    <span>
+      <span data-testid="usuario-actual"></span>
+      <button type="button" class="enlace" id="salir">Salir</button>
+    </span>
+  </header>
+
+  <main class="contenido">
+    <section class="tarjeta">
+      <h2>Nueva transferencia</h2>
+      <!-- Los nombres de los campos (from_account, to_account, amount, currency) los define el enunciado. -->
+      <form id="formulario-transferencia" data-testid="formulario-transferencia" novalidate>
+        <label for="from_account">Cuenta origen</label>
+        <select id="from_account" name="from_account"></select>
+
+        <label for="to_account">Cuenta destino</label>
+        <input id="to_account" name="to_account" placeholder="DO-2002" autocomplete="off">
+
+        <label for="amount">Monto</label>
+        <input id="amount" name="amount" inputmode="decimal" placeholder="250.50" autocomplete="off">
+
+        <label for="currency">Moneda</label>
+        <select id="currency" name="currency">
+          <option value="DOP">DOP</option>
+          <option value="USD">USD</option>
+        </select>
+
+        <button type="submit" data-testid="boton-enviar">Enviar transferencia</button>
+      </form>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Saldo disponible</h2>
+      <p class="saldo">
+        <span data-testid="saldo">—</span>
+        <span data-testid="moneda-saldo"></span>
+      </p>
+      <h2>Movimientos recientes</h2>
+      <table data-testid="historial">
+        <thead><tr><th>Tipo</th><th>Contraparte</th><th>Monto</th><th>Comisión</th><th>Fecha</th></tr></thead>
+        <tbody data-testid="historial-filas"></tbody>
+      </table>
+      <p data-testid="historial-vacio" hidden>Sin movimientos todavía.</p>
+    </section>
+  </main>
+
+  <div id="aviso" class="aviso" role="status" aria-live="polite" data-testid="aviso" hidden></div>
+  <script src="/estaticos/comun.js"></script>
+  <script src="/estaticos/transferencias.js"></script>
+</body>
+</html>

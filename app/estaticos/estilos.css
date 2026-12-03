@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
+h1 { font-size: 1.4rem; margin-top: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+.barra-superior { display: flex; justify-content: space-between; align-items: center; padding: .75rem 1.5rem; background: #0b3d5c; color: #fff; }
+.contenido { display: grid; grid-template-columns: minmax(280px, 1fr) 2fr; gap: 1.5rem; padding: 1.5rem; }
+.tarjeta { background: #fff; border-radius: 8px; padding: 1.5rem; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+.angosta { max-width: 360px; margin: 10vh auto; }
+form { display: flex; flex-direction: column; gap: .35rem; }
+label { font-weight: 600; font-size: .9rem; margin-top: .5rem; }
+input, select { padding: .55rem; border: 1px solid #b8c2cc; border-radius: 6px; font-size: 1rem; }
+button { margin-top: 1rem; padding: .65rem; border: 0; border-radius: 6px; background: #0b6e4f; color: #fff; font-size: 1rem; cursor: pointer; }
+button:disabled { background: #8aa79c; cursor: progress; }
+button.enlace { background: none; margin: 0 0 0 1rem; padding: 0; color: #fff; text-decoration: underline; }
+.saldo { font-size: 2rem; font-weight: 700; margin: 0 0 1.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: .45rem; border-bottom: 1px solid #e3e8ee; }
+.aviso { position: fixed; right: 1.5rem; bottom: 1.5rem; max-width: 420px; padding: 1rem 1.25rem; border-radius: 8px; color: #fff; box-shadow: 0 4px 12px rgb(0 0 0 / .2); }
+.aviso-exito { background: #0b6e4f; }
+.aviso-error { background: #b42318; }
+@media (max-width: 720px) { .contenido { grid-template-columns: 1fr; } }

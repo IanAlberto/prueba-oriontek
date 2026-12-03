@@ -1,0 +1,61 @@
+# Copia literal de la suite auditada en el Reto 1 (NO es una prueba de este repositorio).
+# Se conserva como ejemplo negativo: el gate del Reto 5 (scripts/ai_harness_gate.py)
+# debe detectar todas sus malas prácticas. pytest no la ejecuta (no empieza por test_).
+import time
+import requests
+from playwright.sync_api import sync_playwright
+
+BASE_URL = "https://qa-bank.internal"
+TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.qa_admin_static_token"
+playwright = sync_playwright().start()
+browser = playwright.chromium.launch(headless=True)
+page = browser.new_page()
+created_tx_id = None
+
+
+def test_01_transfer_ui():
+    page.goto(f"{BASE_URL}/login")
+    page.locator("xpath=/html/body/div[1]/form/input[1]").fill("qa_user_1")
+    page.locator("xpath=/html/body/div[1]/form/input[2]").fill("Bank1234!")
+    page.locator("xpath=/html/body/div[1]/form/button").click()
+    page.wait_for_timeout(5000)
+
+    page.locator("#dest-account").fill("DO-2002")
+    page.locator("#amount").fill("100.10")
+    page.locator("#submit-btn").click()
+    page.wait_for_timeout(3000)
+
+    toast = page.locator(".toast").inner_text()
+    assert "Transfer" in toast or "Success"
+
+
+def test_02_verify_transfer_api():
+    global created_tx_id
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    resp = requests.get(
+        f"{BASE_URL}/api/v1/accounts/qa_user_1/transfers",
+        headers=headers,
+        verify=False,
+    )
+    assert resp.status_code == 200 or 201
+
+    latest = resp.json()["data"][0]
+    created_tx_id = latest["id"]
+    assert float(latest["amount"]) + float(fee_from(latest)) == 100.25
+
+
+def fee_from(tx):
+    return tx["fee"]
+
+
+def test_03_cancel_transfer():
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    resp = requests.delete(
+        f"{BASE_URL}/api/v1/transfers/{created_tx_id}",
+        headers=headers,
+        verify=False,
+    )
+    try:
+        assert resp.status_code == 204
+    except Exception as e:
+        print(f"Warning during cleanup: {e}")

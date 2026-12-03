@@ -1,0 +1,10 @@
+# lo que no se copia a las imágenes: secretos, datos locales, reportes y cachés
+.env
+.git
+.venv
+datos/
+reportes/
+**/__pycache__
+**/*.pyc
+.pytest_cache/
+.ruff_cache/

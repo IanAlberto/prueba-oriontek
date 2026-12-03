@@ -1,0 +1,39 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+# auditoria/ contiene a propósito el código malo del Reto 1: se analiza con el gate, no con el lint normal.
+extend-exclude = ["auditoria"]
+
+[tool.ruff.lint]
+# E/W: estilo · F: errores (variables sin usar, imports) · I: orden de imports
+# B: errores comunes · UP: sintaxis moderna · S: seguridad (bandit)
+select = ["E", "W", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# En pruebas, assert es la herramienta de verificación (S101) y los datos de prueba no son secretos (S105/S106).
+"tests/**" = ["S101", "S105", "S106"]
+"performance/**" = ["S311"]  # random para montos de carga, no para seguridad
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "api: pruebas de API con verificación en base de datos",
+    "e2e: pruebas de pantalla con navegador",
+    "humo: subconjunto rápido para verificar que lo básico funciona",
+    "evals: evaluación del clasificador de IA contra el dataset de referencia",
+    "mcp: pruebas del servidor MCP (protocolo y seguridad)",
+]
+# --strict-markers: un marcador mal escrito es un error, no se ignora.
+# Evidencias de Playwright SOLO cuando una prueba falla: traza + captura de pantalla.
+# Reportes para CI/CD: JUnit XML (lo leen los pipelines) y HTML (lo leen las personas).
+addopts = """
+    -ra
+    --strict-markers
+    --tracing=retain-on-failure
+    --screenshot=only-on-failure
+    --output=reportes/playwright/evidencias
+    --junitxml=reportes/junit/pytest.xml
+    --html=reportes/pytest/reporte.html
+    --self-contained-html
+"""

@@ -1,0 +1,68 @@
+# levanta el SUT y corre cada suite en su propio contenedor
+# Comando a utilizar para ejecutar:
+# docker compose up -d --wait sut  - inicia el SUT y espera a que esté cargado
+# docker compose run --rm calidad  - ejecutar el linter
+# docker compose run --rm pruebas  - ejecuta las pruebas de Playwright: API + pantallas en paralelo
+# docker compose run --rm carga    - Locust con SLO e integridad
+# docker compose down -v           - apaga todo y borra la base de datos
+# los datos salen del .env (copia de .env.example) o de variables de entorno
+# (en el pipeline de OCI vienen de Vault como variables de entorno)
+
+name: transferencias-qa
+
+# configuración  de las 3 suites, se define una vez y se reusa con <<: *imagen-pruebas
+x-imagen-pruebas: &imagen-pruebas
+  build:
+    context: .
+    target: pruebas
+  image: transferencias-pruebas:local
+  depends_on:
+    sut:
+      condition: service_healthy
+  environment:
+    URL_BASE_SUT: http://sut:8000
+    TARGET_HOST: http://sut:8000
+    RUTA_BD_SUT: /proyecto/datos/banco.db
+    TIEMPO_LIMITE_MS: ${TIEMPO_LIMITE_MS:-10000}
+    LOCUST_USERS: ${LOCUST_USERS:-20}
+    LOCUST_SPAWN_RATE: ${LOCUST_SPAWN_RATE:-5}
+    LOCUST_RUN_TIME: ${LOCUST_RUN_TIME:-1m}
+  volumes:
+    # la misma BD del SUT, las pruebas la leen en solo lectura (mode=ro)
+    - datos-sut:/proyecto/datos
+    - ./reportes:/proyecto/reportes
+  profiles: ["suites"]
+
+services:
+  sut:
+    build:
+      context: .
+      target: sut
+    image: transferencias-sut:local
+    # :? hace que Compose se niegue a arrancar si falta el secreto
+    environment:
+      SECRETO_JWT: ${SECRETO_JWT:?Define SECRETO_JWT en .env (ver .env.example)}
+      CLAVE_USUARIOS_SEMILLA: ${CLAVE_USUARIOS_SEMILLA:?Define CLAVE_USUARIOS_SEMILLA en .env (ver .env.example)}
+      MINUTOS_VIGENCIA_JWT: ${MINUTOS_VIGENCIA_JWT:-30}
+      RUTA_BD: /proyecto/datos/banco.db
+      HABILITAR_SOPORTE_PRUEBAS: "true"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - datos-sut:/proyecto/datos
+
+  calidad:
+    <<: *imagen-pruebas
+    depends_on: []
+    command: ["ruff", "check", "."]
+
+  pruebas:
+    <<: *imagen-pruebas
+    command: ["pytest", "-n", "auto"]
+
+  carga:
+    <<: *imagen-pruebas
+    command: ["locust", "--config", "performance/locust.conf"]
+
+volumes:
+  datos-sut:

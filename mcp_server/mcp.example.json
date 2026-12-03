@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "qa-transferencias": {
+      "command": "python",
+      "args": ["C:/ruta/al/repositorio/mcp_server/qa_mcp_server.py"],
+      "env": {
+        "RUTA_BD_SUT": "C:/ruta/al/repositorio/datos/banco.db"
+      }
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# librerías del servidor MCP, con versión fija
+mcp==2.3.0

@@ -1,0 +1,134 @@
+# pipeline de OCI DevOps, la arquitectura está explicada en OCI_CICD.md
+# si una etapa falla el pipeline se detiene, pero antes sube los reportes (onFailure)
+
+version: 0.1
+component: build
+timeoutInSeconds: 3600
+runAs: root
+shell: bash
+
+env:
+  variables:
+    # valores que no son secretos, se pueden cambiar con parámetros del pipeline
+    VERSION_COMPOSE: "v2.30.3"
+    LOCUST_USERS: "20"
+    LOCUST_SPAWN_RATE: "5"
+    LOCUST_RUN_TIME: "1m"
+  vaultVariables:
+    # los secretos se leen de OCI Vault al ejecutar, aquí solo va el OCID, nunca el valor
+    SECRETO_JWT: "ocid1.vaultsecret.oc1.iad.REEMPLAZAR_OCID_SECRETO_JWT"
+    CLAVE_USUARIOS_SEMILLA: "ocid1.vaultsecret.oc1.iad.REEMPLAZAR_OCID_CLAVE_SEMILLA"
+  exportedVariables:
+    - ETIQUETA_IMAGEN
+
+steps:
+  - type: Command
+    name: "Lint & Static Checks"
+    timeoutInSeconds: 900
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      # etiqueta de la imagen: los últimos 12 caracteres del id de esta ejecución
+      export ETIQUETA_IMAGEN="${OCI_BUILD_RUN_ID: -12}"
+
+      # si el runner no trae Docker Compose se descarga una versión fija
+      # y se compara su checksum para confirmar que el archivo no fue alterado
+      if ! docker compose version > /dev/null 2>&1; then
+        base="https://github.com/docker/compose/releases/download/${VERSION_COMPOSE}"
+        curl -fsSL -o docker-compose "${base}/docker-compose-linux-x86_64"
+        esperado=$(curl -fsSL "${base}/docker-compose-linux-x86_64.sha256" | cut -d ' ' -f 1)
+        echo "${esperado}  docker-compose" | sha256sum -c -
+        mkdir -p /usr/local/lib/docker/cli-plugins
+        install -m 0755 docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+        rm docker-compose
+      fi
+
+      mkdir -p reportes
+      # --profile suites para construir también la imagen de pruebas, no solo la del SUT
+      docker compose --profile suites build
+      docker compose run --rm calidad ruff check .
+      docker compose run --rm calidad ruff format --check .
+
+  - type: Command
+    name: "Build & Start SUT"
+    timeoutInSeconds: 300
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      # --wait espera a que el chequeo de salud del SUT (/salud) pase antes de seguir
+      docker compose up -d --wait --wait-timeout 120 sut
+      docker compose ps sut
+    onFailure:
+      - type: Command
+        command: |
+          cd "${OCI_PRIMARY_SOURCE_DIR}"
+          # se guardan los logs del SUT para saber por qué no arrancó y se suben con los reportes
+          docker compose logs sut > reportes/sut.log 2>&1 || true
+          bash oci/publicar_reportes.sh || true
+
+  - type: Command
+    name: "Playwright API + E2E Headless"
+    timeoutInSeconds: 1200
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      # -n auto corre en paralelo según los CPU del runner, las evals se corren en la etapa 5
+      docker compose run --rm pruebas pytest -n auto -m "api or e2e"
+    onFailure:
+      - type: Command
+        command: |
+          cd "${OCI_PRIMARY_SOURCE_DIR}"
+          bash oci/publicar_reportes.sh || true
+
+  - type: Command
+    name: "Locust Smoke Load Test + SLO Gate"
+    timeoutInSeconds: 600
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      # Locust sale con código 1 si no se cumplen los SLO o la integridad del dinero, y eso detiene el pipeline
+      docker compose run --rm \
+        -e LOCUST_USERS -e LOCUST_SPAWN_RATE -e LOCUST_RUN_TIME \
+        carga
+    onFailure:
+      - type: Command
+        command: |
+          cd "${OCI_PRIMARY_SOURCE_DIR}"
+          bash oci/publicar_reportes.sh || true
+
+  - type: Command
+    name: "AI Harness & MCP Contract Gate"
+    timeoutInSeconds: 600
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      # el gate revisa el código (Ruff, reglas del Reto 1 y humo), después las evals y las pruebas del servidor MCP
+      docker compose run --rm pruebas python scripts/ai_harness_gate.py --salida reportes/gate/resultado.json
+      docker compose run --rm pruebas pytest tests/evals tests/mcp -p no:xdist \
+        --junitxml=reportes/junit/ia_mcp.xml --html=reportes/pytest/ia_mcp.html
+    onFailure:
+      - type: Command
+        command: |
+          cd "${OCI_PRIMARY_SOURCE_DIR}"
+          bash oci/publicar_reportes.sh || true
+
+  - type: Command
+    name: "Publish Artifacts"
+    timeoutInSeconds: 300
+    command: |
+      set -euo pipefail
+      cd "${OCI_PRIMARY_SOURCE_DIR}"
+      bash oci/publicar_reportes.sh
+      # la imagen del SUT se etiqueta con el id de esta ejecución para subirla a OCIR
+      docker tag transferencias-sut:local "transferencias-sut:${ETIQUETA_IMAGEN}"
+      docker compose down -v
+
+outputArtifacts:
+  # reportes empaquetados: JUnit, HTML de pytest, trazas de Playwright y CSV/HTML de Locust
+  - name: reportes_qa
+    type: BINARY
+    location: ${OCI_PRIMARY_SOURCE_DIR}/reportes.tar.gz
+  # la etapa "Deliver Artifacts" del pipeline sube esta imagen a OCIR
+  - name: imagen_sut
+    type: DOCKER_IMAGE
+    location: transferencias-sut:${ETIQUETA_IMAGEN}
